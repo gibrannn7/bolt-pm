@@ -1,0 +1,57 @@
+services:
+  bolt_pm_engine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bolt_pm_engine
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: ["python", "-m", "src.main"]
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./reports:/app/reports
+    mem_limit: 512m
+    cpus: "0.75"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import sqlite3; c=sqlite3.connect('file:/app/data/bolt_pm.db?mode=ro', uri=True); c.execute('SELECT 1 FROM bot_state').fetchone(); c.close()\" || exit 1"]
+      interval: 45s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  bolt_pm_dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bolt_pm_dashboard
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: ["uvicorn", "dashboard.api.app:app", "--host", "0.0.0.0", "--port", "8081", "--workers", "1"]
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - ./data:/app/data:ro
+      - ./logs:/app/logs:ro
+    mem_limit: 192m
+    cpus: "0.25"
+    depends_on:
+      - bolt_pm_engine
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
